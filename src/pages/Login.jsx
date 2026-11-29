@@ -1,106 +1,102 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { FormField } from '../components/molecules/FormField'
-import Boton from '../components/atoms/Button'
-import { iniciarSesion } from '../utils/usuariosDemo'
-import './Login.css'
-import { useNavigate } from 'react-router-dom';
+
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { FormField } from '../components/molecules/FormField';
+import Boton from '../components/atoms/Button';
+import { useAuth } from '../context/AuthContext';
+import './Login.css';
 import logoMitos from '../assets/logo-mitos.png';
 
-const dominiosPermitidos = [
-    '@duoc.cl',
-    '@profesor.duoc.cl',
-    '@gmail.com',
-]
-
 function validarCorreo(correo) {
-    const valor = correo.trim().toLowerCase()
+    const valor = correo.trim().toLowerCase();
 
     if (!valor) {
-        return 'El correo electrónico es obligatorio.'
+        return 'El correo electrónico es obligatorio.';
     }
 
     if (valor.length > 100) {
-        return 'El correo no puede superar los 100 caracteres.'
+        return 'El correo no puede superar los 100 caracteres.';
     }
 
-    const formatoValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)
+    const formatoValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor);
 
     if (!formatoValido) {
-        return 'Ingresa un correo electrónico válido.'
+        return 'Ingresa un correo electrónico válido.';
     }
 
-    const dominioPermitido = dominiosPermitidos.some((dominio) =>
-        valor.endsWith(dominio),
-    )
-
-    if (!dominioPermitido) {
-        return 'Usa un correo @duoc.cl, @profesor.duoc.cl o @gmail.com.'
-    }
-
-    return ''
+    return '';
 }
 
 function validarContrasena(contrasena) {
-    if (!contrasena) {
-        return 'La contraseña es obligatoria.'
+    if (!contrasena.trim()) {
+        return 'La contraseña es obligatoria.';
     }
 
-    if (contrasena.length < 4 || contrasena.length > 10) {
-        return 'La contraseña debe tener entre 4 y 10 caracteres.'
-    }
-
-    return ''
+    return '';
 }
 
-export function Login({ onLogin }) {
-    const [correo, setCorreo] = useState('')
-    const [contrasena, setContrasena] = useState('')
-    const [errores, setErrores] = useState({})
-    const [mensaje, setMensaje] = useState('')
+export function Login() {
+    const [correo, setCorreo] = useState('');
+    const [contrasena, setContrasena] = useState('');
+    const [errores, setErrores] = useState({});
+    const [mensaje, setMensaje] = useState('');
 
     const navigate = useNavigate();
 
-    const handleSubmit = (event) => {
-    event.preventDefault()
+    const { iniciarSesion, cargando } = useAuth();
 
-    const nuevosErrores = {
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+
+        const nuevosErrores = {
         correo: validarCorreo(correo),
         contrasena: validarContrasena(contrasena),
-        }
+        };
 
-        setErrores(nuevosErrores)
-        setMensaje('')
+        setErrores(nuevosErrores);
+        setMensaje('');
 
         if (nuevosErrores.correo || nuevosErrores.contrasena) {
-        return
+        return;
         }
 
-        if (correo === 'admin@gmail.com' && contrasena === 'admin123') {
-            sessionStorage.setItem('usuarioActual', JSON.stringify({ correo, rol: 'admin' }));
-            if (onLogin) onLogin(true);
-            navigate('/inventario')
-            return
+        const resultado = await iniciarSesion(
+        correo.trim().toLowerCase(),
+        contrasena
+        );
+
+        if (!resultado.ok) {
+        setMensaje(resultado.mensaje);
+        return;
         }
 
-        const resultado = iniciarSesion(correo, contrasena)
-        
-        if (resultado.ok) {
-          const usuarioSesion = { ...resultado.usuario, rol: 'usuario' }
-          sessionStorage.setItem('usuarioActual', JSON.stringify(usuarioSesion))
-          if (onLogin) onLogin(true)
-          navigate('/productos')
-        } else {
-          setMensaje(resultado.mensaje)
-        }
-    }
+        const rol = Number(resultado.usuario.idRol);
 
+        switch (rol) {
+        case 1:
+            navigate('/inventario');
+            break;
+
+        case 2:
+            navigate('/productos');
+            break;
+
+        case 3:
+            navigate('/productos');
+            break;
+
+        default:
+            setMensaje('El usuario no tiene un rol válido.');
+            break;
+        }
+    };
 
     return (
         <main className="login-page container-fluid py-5">
         <div className="row justify-content-center align-items-center">
             <div className="col-12 col-sm-10 col-md-7 col-lg-5 col-xl-4">
             <section className="login-card">
+
                 <div className="login-logo">
                 <img
                     src={logoMitos}
@@ -118,6 +114,7 @@ export function Login({ onLogin }) {
                 </p>
 
                 <form onSubmit={handleSubmit} noValidate>
+
                 <div className="mb-3">
                     <FormField
                     label="Correo electrónico"
@@ -130,11 +127,15 @@ export function Login({ onLogin }) {
                     maxLength={100}
                     required
                     onChange={(event) => {
-                        setCorreo(event.target.value)
-                        setErrores((prev) => ({ ...prev, correo: '' }))
-                        setMensaje('')
+                        setCorreo(event.target.value);
+                        setErrores((prev) => ({
+                        ...prev,
+                        correo: '',
+                        }));
+                        setMensaje('');
                     }}
                     />
+
                     {errores.correo && (
                     <p className="login-error" role="alert">
                         {errores.correo}
@@ -151,14 +152,17 @@ export function Login({ onLogin }) {
                     placeholder="Ingresa tu contraseña"
                     autoComplete="current-password"
                     value={contrasena}
-                    maxLength={10}
                     required
                     onChange={(event) => {
-                        setContrasena(event.target.value)
-                        setErrores((prev) => ({ ...prev, contrasena: '' }))
-                        setMensaje('')
+                        setContrasena(event.target.value);
+                        setErrores((prev) => ({
+                        ...prev,
+                        contrasena: '',
+                        }));
+                        setMensaje('');
                     }}
                     />
+
                     {errores.contrasena && (
                     <p className="login-error" role="alert">
                         {errores.contrasena}
@@ -174,18 +178,19 @@ export function Login({ onLogin }) {
 
                 <div className="d-grid">
                     <Boton
-                    texto="ENTRAR A LA AVENTURA"
+                    texto={cargando ? 'INGRESANDO...' : 'ENTRAR A LA AVENTURA'}
                     tipo="submit"
-                    onClick={handleSubmit}
                     variante="dark"
+                    disabled={cargando}
                     />
                 </div>
 
                 {mensaje && (
-                    <p className="login-success mt-3" role="status">
+                    <p className="login-error mt-3" role="alert">
                     {mensaje}
                     </p>
                 )}
+
                 </form>
 
                 <div className="login-divider">
@@ -197,9 +202,10 @@ export function Login({ onLogin }) {
                     Crear una cuenta
                 </Link>
                 </p>
+
             </section>
             </div>
         </div>
         </main>
-    )
+    );
 }

@@ -6,22 +6,12 @@ import CardDetailModal from '../molecules/CardDetailModal.jsx';
 import escilaImg from '../../assets/Escila.png';
 import zeusImg from '../../assets/El gran zeus.webp';
 import Boton from '../atoms/Button.jsx';
+import { obtenerInventarioCompartido } from '../../utils/inventario';
 
 export function InventoryManager() {
-  const [cards, setCards] = useState(() => {
-    const saved = localStorage.getItem('cartas_inventario');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error('Error al leer localStorage:', e);
-      }
-    }
-    return [
-      { id: 1, name: 'Escila', rarity: 'Real', price: 50000, stock: 5, image: escilaImg },
-      { id: 2, name: 'El gran zeus', rarity: 'Ultra Real', price: 20000, stock: 2, image: zeusImg }
-    ];
-  });
+  const [cards, setCards] = useState(() =>
+    obtenerInventarioCompartido()
+  );
 
   const [showCardModal, setShowCardModal] = useState(false);
   const [selectedCardForModal, setSelectedCardForModal] = useState(null);

@@ -1,11 +1,14 @@
+
 import { Enlace } from '../atoms/Enlace';
+import { useAuth } from '../../context/AuthContext';
 
 export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
+  const { usuario } = useAuth();
 
-  const usuarioSesion = JSON.parse(sessionStorage.getItem('usuarioActual') || '{}');
-  const haySesionActiva = Boolean(estaAutenticado || usuarioSesion.correo);
+  const rolUsuario = Number(usuario?.idRol);
 
-  const esAdmin = usuarioSesion.correo === 'admin@gmail.com';
+  const esAdmin = rolUsuario === 1;
+  const esVendedor = rolUsuario === 3;
 
   return (
     <nav aria-label="Navegación principal">
@@ -13,40 +16,60 @@ export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
         <div className="mx-3">
           <Enlace texto="Inicio" destino="/" className="text-white text-decoration-none" />
         </div>
+
         <div className="mx-3">
           <Enlace texto="Productos" destino="/productos" className="text-white text-decoration-none" />
         </div>
-        <div className="mx-3">
-          <Enlace texto="Nosotros" destino="/nosotros" className="text-white text-decoration-none" />
-        </div>
-        <div className="mx-3">
-          <Enlace texto="Noticias" destino="/noticias" className="text-white text-decoration-none" />
-        </div>
-        <div className="mx-3">
-          <Enlace texto="Contacto" destino="/contacto" className="text-white text-decoration-none" />
-        </div>
+
+        {!esVendedor && (
+          <>
+            <div className="mx-3">
+              <Enlace texto="Nosotros" destino="/nosotros" className="text-white text-decoration-none" />
+            </div>
+
+            <div className="mx-3">
+              <Enlace texto="Noticias" destino="/noticias" className="text-white text-decoration-none" />
+            </div>
+
+            <div className="mx-3">
+              <Enlace texto="Contacto" destino="/contacto" className="text-white text-decoration-none" />
+            </div>
+          </>
+        )}
+
         {esAdmin && (
           <div className="mx-3">
-            <Enlace 
-              texto="Inventario" 
-              destino="/inventario" 
-              className="text-warning fw-bold text-decoration-none" 
+            <Enlace
+              texto="Inventario"
+              destino="/inventario"
+              className="text-warning fw-bold text-decoration-none"
             />
           </div>
         )}
+
+        {esVendedor && (
+          <div className="mx-3">
+            <Enlace
+              texto="Órdenes"
+              destino="/ordenes"
+              className="text-warning fw-bold text-decoration-none"
+            />
+          </div>
+        )}
+
         <div className="mx-3">
-          {estaAutenticado || sessionStorage.getItem('usuarioActual') ? (
-            <Enlace 
-              texto="Cerrar Sesión" 
-              destino="/login" 
-              onClick={onCerrarSesion} 
-              className="text-danger fw-bold text-decoration-none" 
+          {estaAutenticado ? (
+            <Enlace
+              texto="Cerrar Sesión"
+              destino="/login"
+              onClick={onCerrarSesion}
+              className="text-danger fw-bold text-decoration-none"
             />
           ) : (
-            <Enlace 
-              texto="Iniciar Sesión" 
-              destino="/login" 
-              className="text-white text-decoration-none" 
+            <Enlace
+              texto="Iniciar Sesión"
+              destino="/login"
+              className="text-white text-decoration-none"
             />
           )}
         </div>

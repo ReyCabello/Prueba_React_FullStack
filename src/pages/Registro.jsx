@@ -1,86 +1,77 @@
 
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { FormField } from '../components/molecules/FormField'
-import Boton from '../components/atoms/Button'
-import { registrarUsuario } from '../utils/usuariosDemo'
-import './Registro.css'
-
-const dominiosPermitidos = [
-    '@duoc.cl',
-    '@profesor.duoc.cl',
-    '@gmail.com',
-]
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { FormField } from '../components/molecules/FormField';
+import Boton from '../components/atoms/Button';
+import { registrarUsuario } from '../services/autenticacionService';
+import './Registro.css';
 
 function validarCorreo(correo) {
-    const valor = correo.trim().toLowerCase()
+    const valor = correo.trim().toLowerCase();
 
-    if (!valor) return 'El correo electrónico es obligatorio.'
+    if (!valor) return 'El correo electrónico es obligatorio.';
 
     if (valor.length > 100) {
-        return 'El correo no puede superar los 100 caracteres.'
+        return 'El correo no puede superar los 100 caracteres.';
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) {
-        return 'Ingresa un correo electrónico válido.'
+        return 'Ingresa un correo electrónico válido.';
     }
 
-    if (!dominiosPermitidos.some((dominio) => valor.endsWith(dominio))) {
-        return 'Usa un correo @duoc.cl, @profesor.duoc.cl o @gmail.com.'
-    }
-
-    return ''
+    return '';
 }
 
 export function Registro() {
-    const navigate = useNavigate()
-    const [nombre, setNombre] = useState('')
-    const [correo, setCorreo] = useState('')
-    const [contrasena, setContrasena] = useState('')
-    const [confirmacion, setConfirmacion] = useState('')
-    const [errores, setErrores] = useState({})
-    const [mensaje, setMensaje] = useState('')
+    const navigate = useNavigate();
 
-    function handleSubmit(event) {
-        event.preventDefault()
+    const [nombre, setNombre] = useState('');
+    const [correo, setCorreo] = useState('');
+    const [contrasena, setContrasena] = useState('');
+    const [confirmacion, setConfirmacion] = useState('');
+    const [errores, setErrores] = useState({});
+    const [mensaje, setMensaje] = useState('');
+    const [cargando, setCargando] = useState(false);
+
+    async function handleSubmit(event) {
+        event.preventDefault();
 
         const nuevosErrores = {
         nombre: nombre.trim() ? '' : 'El nombre es obligatorio.',
         correo: validarCorreo(correo),
-        contrasena:
-            contrasena.length < 4 || contrasena.length > 10
-            ? 'La contraseña debe tener entre 4 y 10 caracteres.'
-            : '',
+        contrasena: contrasena ? '' : 'La contraseña es obligatoria.',
         confirmacion:
             confirmacion !== contrasena
             ? 'Las contraseñas no coinciden.'
             : '',
-        }
+        };
 
-        setErrores(nuevosErrores)
-        setMensaje('')
+        setErrores(nuevosErrores);
+        setMensaje('');
 
-        if (Object.values(nuevosErrores).some(Boolean)) return
+        if (Object.values(nuevosErrores).some(Boolean)) return;
 
-        const resultado = registrarUsuario({
-        nombre,
-        correo,
-        contrasena,
-        })
+        setCargando(true);
 
-        if (!resultado.ok) {
-        setErrores((prev) => ({
-            ...prev,
-            correo: resultado.mensaje,
-        }))
-        return
-        }
+        try {
+        await registrarUsuario({
+            nombre: nombre.trim(),
+            email: correo.trim().toLowerCase(),
+            password: contrasena,
+        });
 
-        setMensaje(resultado.mensaje)
+        setMensaje('¡Cuenta creada correctamente!');
 
         setTimeout(() => {
-        navigate('/login')
-        }, 1000)
+            navigate('/login');
+        }, 1200);
+        } catch (error) {
+        setMensaje(
+            error.message || 'No fue posible crear la cuenta.'
+        );
+        } finally {
+        setCargando(false);
+        }
     }
 
     return (
@@ -88,6 +79,7 @@ export function Registro() {
         <div className="row justify-content-center">
             <div className="col-12 col-sm-10 col-md-7 col-lg-5 col-xl-4">
             <section className="registro-card">
+
                 <h1 className="registro-title text-center">
                 Crear una cuenta
                 </h1>
@@ -97,6 +89,7 @@ export function Registro() {
                 </p>
 
                 <form onSubmit={handleSubmit} noValidate>
+
                 <div className="mb-3">
                     <FormField
                     label="Nombre"
@@ -143,9 +136,8 @@ export function Registro() {
                     name="password"
                     type="password"
                     autoComplete="new-password"
-                    placeholder="Entre 4 y 10 caracteres"
+                    placeholder="Ingresa tu contraseña"
                     value={contrasena}
-                    maxLength={10}
                     required
                     onChange={(e) => setContrasena(e.target.value)}
                     />
@@ -165,7 +157,6 @@ export function Registro() {
                     autoComplete="new-password"
                     placeholder="Repite tu contraseña"
                     value={confirmacion}
-                    maxLength={10}
                     required
                     onChange={(e) => setConfirmacion(e.target.value)}
                     />
@@ -178,9 +169,10 @@ export function Registro() {
 
                 <div className="d-grid">
                     <Boton
-                    texto="CREAR CUENTA"
+                    texto={cargando ? 'CREANDO CUENTA...' : 'CREAR CUENTA'}
                     tipo="submit"
                     variante="dark"
+                    disabled={cargando}
                     />
                 </div>
 
@@ -189,6 +181,7 @@ export function Registro() {
                     {mensaje}
                     </p>
                 )}
+
                 </form>
 
                 <p className="text-center mt-4 mb-0">
@@ -197,9 +190,10 @@ export function Registro() {
                     Inicia sesión
                 </Link>
                 </p>
+
             </section>
             </div>
         </div>
         </main>
-    )
+    );
 }

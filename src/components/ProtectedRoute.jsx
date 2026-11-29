@@ -1,9 +1,21 @@
-import { Navigate } from 'react-router-dom';
 
-export function ProtectedRoute({ isAdmin, children }) {
-  if (!isAdmin) {
-    // Si no es admin, redirige al login
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+export function ProtectedRoute({ rolesPermitidos = [], children }) {
+  const { usuario, autenticado } = useAuth();
+
+  if (!autenticado || !usuario) {
     return <Navigate to="/login" replace />;
+  }
+
+  const rolUsuario = Number(usuario.idRol);
+
+  if (
+    !Number.isInteger(rolUsuario) ||
+    !rolesPermitidos.includes(rolUsuario)
+  ) {
+    return <Navigate to="/" replace />;
   }
 
   return children;
