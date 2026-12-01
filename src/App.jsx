@@ -11,6 +11,7 @@ import { Login } from './pages/Login';
 import { Registro } from './pages/Registro';
 import { Productos } from './pages/Productos';
 import { Carrito } from './pages/Carrito';
+import { Checkout } from './pages/Checkout.jsx';
 import { Inventario } from './pages/Inventario';
 import { Ordenes } from './pages/Ordenes';
 import { Nosotros } from './pages/Nosotros.jsx';
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/nosotros" element={<Nosotros />} />
           <Route path="/registro" element={<Registro />} />
           <Route path="/carrito" element={<Carrito />} />
+          <Route path="/checkout" element={<Checkout />} />
           <Route path="/noticias" element={<Noticias />} />
           <Route path="/contacto" element={<Contacto />} />
           <Route path="/login" element={<Login />} />

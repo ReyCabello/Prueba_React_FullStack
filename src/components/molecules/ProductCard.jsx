@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card } from '../atoms/Card';
 import { CardImage } from '../atoms/CardImage';
 import { Text } from '../atoms/Text';
 import { PriceTag } from '../atoms/PriceTag';
 import Button from '../atoms/Button';
+import imagenRespaldo from '../../assets/product-placeholder.svg';
 
 export function ProductCard({
   image,
@@ -15,7 +16,14 @@ export function ProductCard({
   className = ''
 }) {
   const [mostrarDetalle, setMostrarDetalle] = useState(false);
+  const [imagenActual, setImagenActual] = useState(image || imagenRespaldo);
   const stockNum = Number(stock) || 0;
+
+  useEffect(() => {
+    setImagenActual(image || imagenRespaldo);
+  }, [image]);
+
+  const usarImagenRespaldo = () => setImagenActual(imagenRespaldo);
 
   return (
     <>
@@ -24,12 +32,14 @@ export function ProductCard({
         className={`product-card ${className}`.trim()}
       >
         <CardImage
-          src={image}
+          src={imagenActual}
           alt={name}
+          className="product-card__image"
           role="button"
           tabIndex={0}
           aria-label={`Ver detalles de ${name}`}
-          style={{ cursor: 'pointer' }}
+          style={{ width: '100%', maxWidth: '230px', height: '250px', objectFit: 'contain' }}
+          onError={usarImagenRespaldo}
           onClick={() => setMostrarDetalle(true)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -100,9 +110,10 @@ export function ProductCard({
 
                 <div className="modal-body text-center">
                   <img
-                    src={image}
+                    src={imagenActual}
                     alt={name}
                     className="img-fluid rounded mb-3"
+                    onError={usarImagenRespaldo}
                     style={{
                       maxHeight: '350px',
                       objectFit: 'contain'

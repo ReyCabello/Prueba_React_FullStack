@@ -1,10 +1,13 @@
 
 import { useState, useEffect } from 'react';
 import { ProductCard } from '../components/molecules/ProductCard';
-import { obtenerInventarioCompartido } from '../utils/inventario';
+import { obtenerProductos } from '../services/productosApi.js';
 
 export function Productos() {
   const [listaProductos, setListaProductos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
+  const [intentoCarga, setIntentoCarga] = useState(0);
   const [carrito, setCarrito] = useState(() => {
     try {
       const carritoGuardado = localStorage.getItem('carrito');
@@ -15,9 +18,27 @@ export function Productos() {
   });
 
   useEffect(() => {
-    const cargarProductos = () => {
-      const inventario = obtenerInventarioCompartido();
-      setListaProductos(inventario);
+    let efectoActivo = true;
+
+    const cargarProductos = async () => {
+      setCargando(true);
+      setErrorCarga('');
+
+      try {
+        const productos = await obtenerProductos();
+
+        if (efectoActivo) setListaProductos(productos);
+      } catch (error) {
+        if (efectoActivo) {
+          setErrorCarga(
+            error instanceof Error
+              ? error.message
+              : 'No se pudieron cargar los productos.',
+          );
+        }
+      } finally {
+        if (efectoActivo) setCargando(false);
+      }
     };
 
     cargarProductos();
@@ -25,9 +46,10 @@ export function Productos() {
     window.addEventListener('storage', cargarProductos);
 
     return () => {
+      efectoActivo = false;
       window.removeEventListener('storage', cargarProductos);
     };
-  }, []);
+  }, [intentoCarga]);
 
   useEffect(() => {
     localStorage.setItem('carrito', JSON.stringify(carrito));
@@ -90,7 +112,7 @@ export function Productos() {
   );
 
   return (
-    <div className="container my-4">
+    <div className="productos-page container my-4">
       <div className="d-flex justify-content-between align-items-center mb-4 p-3 bg-dark text-white rounded border border-secondary shadow-sm">
         <h2 className="text-warning m-0">
           Catálogo de Cartas
@@ -107,8 +129,36 @@ export function Productos() {
         </div>
       </div>
 
-      <div className="row g-4">
-        {listaProductos.map((producto) => {
+      {cargando && (
+        <p className="text-center text-white" role="status">
+          Cargando productos...
+        </p>
+      )}
+
+      {errorCarga && (
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">
+            No se pudieron cargar los productos: {errorCarga}
+          </p>
+          <button
+            type="button"
+            className="btn btn-outline-danger"
+            onClick={() => setIntentoCarga((intento) => intento + 1)}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {!cargando && !errorCarga && listaProductos.length === 0 && (
+        <p className="text-center text-white">
+          No hay productos disponibles.
+        </p>
+      )}
+
+      {!cargando && !errorCarga && listaProductos.length > 0 && (
+        <div className="row g-4">
+          {listaProductos.map((producto) => {
           const stockBase = Number(producto.stock) || 0;
           const enCarrito = obtenerCantidadEnCarrito(producto.id);
           const stockRestante = Math.max(
@@ -117,10 +167,7 @@ export function Productos() {
           );
 
           return (
-            <div
-              className="col-12 col-sm-6 col-lg-3"
-              key={producto.id}
-            >
+            <div className="col-12 col-md-6 col-lg-3" key={producto.id}>
               <ProductCard
                 image={producto.image}
                 name={producto.name}
@@ -131,8 +178,9 @@ export function Productos() {
               />
             </div>
           );
-        })}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }

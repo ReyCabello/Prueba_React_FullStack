@@ -1,5 +1,16 @@
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
+const API_VERSION_PREFIX = '/api/v1';
+
+function construirUrl(path) {
+    const apiIncluyePrefijo = API_URL?.endsWith(API_VERSION_PREFIX);
+    const ruta = apiIncluyePrefijo &&
+        (path === API_VERSION_PREFIX || path.startsWith(`${API_VERSION_PREFIX}/`))
+        ? path.slice(API_VERSION_PREFIX.length)
+        : path;
+
+    return `${API_URL}${ruta}`;
+}
 
 // Funciones proporcionadas por AuthContext.
 let renovarSesionActual = null;
@@ -45,7 +56,7 @@ async function ejecutarPeticion(path, options, reintento = false) {
         delete headers.Authorization;
     }
 
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await fetch(construirUrl(path), {
         ...fetchOptions,
         headers,
     });

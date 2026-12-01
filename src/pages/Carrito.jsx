@@ -1,8 +1,11 @@
 
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PriceTag } from '../components/atoms/PriceTag';
+import { obtenerProductos } from '../services/productosApi.js';
 
 export function Carrito() {
+  const navigate = useNavigate();
   const [carrito, setCarrito] = useState(() => {
     try {
       const carritoGuardado = localStorage.getItem('carrito');
@@ -11,34 +14,41 @@ export function Carrito() {
       return [];
     }
   });
+  const [validandoStock, setValidandoStock] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('carrito', JSON.stringify(carrito));
   }, [carrito]);
 
   
-const cambiarCantidad = (id, cambio) => {
+const cambiarCantidad = async (id, cambio) => {
+  if (validandoStock) return;
   if (cambio > 0) {
-    const inventarioGuardado = localStorage.getItem('cartas_inventario');
-    const inventario = inventarioGuardado
-      ? JSON.parse(inventarioGuardado)
-      : [];
-
-    const producto = inventario.find(
-      (item) => String(item.id) === String(id)
-    );
-
     const productoCarrito = carrito.find(
       (item) => String(item.id) === String(id)
     );
 
-    const stockDisponible = producto ? Number(producto.stock) || 0 : 0;
     const cantidadActual = productoCarrito
       ? Number(productoCarrito.cantidad) || 0
       : 0;
 
+    setValidandoStock(true);
+    let stockDisponible;
+    try {
+      const productos = await obtenerProductos();
+      const producto = productos.find(
+        (item) => String(item.id) === String(id)
+      );
+      stockDisponible = producto ? Number(producto.stock) || 0 : 0;
+    } catch (error) {
+      alert(error.message || 'No se pudo verificar el stock actual.');
+      setValidandoStock(false);
+      return;
+    }
+
     if (cantidadActual + cambio > stockDisponible) {
       alert(`No puedes agregar más unidades. Stock disponible: ${stockDisponible}.`);
+      setValidandoStock(false);
       return;
     }
   }
@@ -52,6 +62,7 @@ const cambiarCantidad = (id, cambio) => {
       )
       .filter((item) => item.cantidad > 0)
   );
+  if (cambio > 0) setValidandoStock(false);
 };
 
 
@@ -68,20 +79,21 @@ const cambiarCantidad = (id, cambio) => {
 
 
   
-  const irAPagar = () => {
-    const inventarioGuardado = localStorage.getItem('cartas_inventario');
+  const irAPagar = async () => {
+    if (validandoStock) return;
 
-    if (!inventarioGuardado) {
-      alert('No se pudo verificar el inventario.');
+    if (carrito.length === 0) {
+      alert('Tu carrito está vacío. Agrega productos antes de continuar.');
       return;
     }
 
+    setValidandoStock(true);
     let inventario;
-
     try {
-      inventario = JSON.parse(inventarioGuardado);
-    } catch {
-      alert('Error al consultar el inventario.');
+      inventario = await obtenerProductos();
+    } catch (error) {
+      alert(error.message || 'No se pudo verificar el inventario.');
+      setValidandoStock(false);
       return;
     }
 
@@ -94,11 +106,13 @@ const cambiarCantidad = (id, cambio) => {
 
       if (!producto || Number(item.cantidad) > stockDisponible) {
         alert(`No hay existencias suficientes de ${item.name}. Stock disponible: ${stockDisponible}.`);
+        setValidandoStock(false);
         return;
       }
     }
 
-    alert('¡Stock verificado! Tu pedido puede continuar al pago.');
+    navigate('/checkout');
+    setValidandoStock(false);
   };
 
 
@@ -188,6 +202,7 @@ const cambiarCantidad = (id, cambio) => {
                             onClick={() =>
                               cambiarCantidad(item.id, 1)
                             }
+                            disabled={validandoStock}
                             aria-label={`Aumentar cantidad de ${item.name}`}
                           >
                             +
@@ -230,8 +245,9 @@ const cambiarCantidad = (id, cambio) => {
               type="button"
               className="btn btn-success btn-lg"
               onClick={irAPagar}
+              disabled={validandoStock}
             >
-              Ir a pagar
+              {validandoStock ? 'Verificando stock...' : 'Ir a pagar'}
             </button>
           </div>
         </>
