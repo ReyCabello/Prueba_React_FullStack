@@ -13,6 +13,7 @@ export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
   return (
     <nav aria-label="Navegación principal">
       <div className="d-flex flex-wrap justify-content-center align-items-center">
+
         <div className="mx-3">
           <Enlace texto="Inicio" destino="/" className="text-white text-decoration-none" />
         </div>
@@ -47,7 +48,7 @@ export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
           </div>
         )}
 
-        {esVendedor && (
+        {(esAdmin || esVendedor) && (
           <div className="mx-3">
             <Enlace
               texto="Órdenes"
@@ -73,6 +74,7 @@ export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
             />
           )}
         </div>
+
       </div>
     </nav>
   );

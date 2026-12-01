@@ -12,6 +12,7 @@ import { Registro } from './pages/Registro';
 import { Productos } from './pages/Productos';
 import { Carrito } from './pages/Carrito';
 import { Inventario } from './pages/Inventario';
+import { Ordenes } from './pages/Ordenes';
 import { Nosotros } from './pages/Nosotros.jsx';
 import { Noticias } from './pages/Noticias.jsx';
 import { Contacto } from './pages/Contacto.jsx';
@@ -35,11 +36,22 @@ export default function App() {
           <Route path="/contacto" element={<Contacto />} />
           <Route path="/login" element={<Login />} />
 
+          {/* Ruta exclusiva para administrador */}
           <Route
             path="/inventario"
             element={
               <ProtectedRoute rolesPermitidos={[1]}>
                 <Inventario />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Ruta para administrador y vendedor */}
+          <Route
+            path="/ordenes"
+            element={
+              <ProtectedRoute rolesPermitidos={[1, 3]}>
+                <Ordenes />
               </ProtectedRoute>
             }
           />
