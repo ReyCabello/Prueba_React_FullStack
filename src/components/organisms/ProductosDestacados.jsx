@@ -1,7 +1,7 @@
-import productsIniciales from '../../data/Products'
 import { ProductCard } from '../molecules/ProductCard'
 import '../../pages/Productos.css'
 import { useState, useEffect } from 'react'
+import { obtenerProductos } from '../../services/productosApi.js'
 
 
 export function ProductosDestacados() {
@@ -9,12 +9,18 @@ export function ProductosDestacados() {
     const [listaProductos, setListaProductos] = useState([])
 
     useEffect(() => {
-        const inventarioGuardado = localStorage.getItem('cartas_inventario')
-        if (inventarioGuardado) {
-            setListaProductos(JSON.parse(inventarioGuardado))
-        } else {
-            localStorage.setItem('cartas_inventario', JSON.stringify(productsIniciales))
-            setListaProductos(productsIniciales)
+        let vigente = true
+
+        obtenerProductos()
+            .then((productos) => {
+                if (vigente) setListaProductos(productos)
+            })
+            .catch(() => {
+                if (vigente) setListaProductos([])
+            })
+
+        return () => {
+            vigente = false
         }
     }, [])
 
