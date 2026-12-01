@@ -12,6 +12,10 @@ import {
     iniciarSesion as solicitarLogin,
 } from '../services/autenticacionService';
 
+import {
+    configurarAutenticacion,
+} from '../services/api';
+
 const AuthContext = createContext(null);
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -26,8 +30,8 @@ function obtenerExpiracionToken(token) {
         if (partes.length !== 3) return null;
 
         const payload = partes[1]
-        .replace(/-/g, '+')
-        .replace(/_/g, '/');
+            .replace(/-/g, '+')
+            .replace(/_/g, '/');
 
         const datos = JSON.parse(atob(payload));
 
@@ -44,42 +48,40 @@ function limpiarSesionStorage() {
     sessionStorage.removeItem('usuarioActual');
     sessionStorage.removeItem('accessToken');
     sessionStorage.removeItem('refreshToken');
-    }
+}
 
 // Recupera la sesión al cargar la aplicación.
 function obtenerSesionInicial() {
     try {
         const usuario = JSON.parse(
-        sessionStorage.getItem('usuarioActual') || 'null'
+            sessionStorage.getItem('usuarioActual') || 'null'
         );
 
         const accessToken = sessionStorage.getItem('accessToken');
         const refreshToken = sessionStorage.getItem('refreshToken');
 
         if (!usuario || !refreshToken) {
+            limpiarSesionStorage();
+
+            return {
+                usuario: null,
+                accessToken: null,
+                refreshToken: null,
+            };
+        }
+
+        return {
+            usuario,
+            accessToken,
+            refreshToken,
+        };
+    } catch {
         limpiarSesionStorage();
 
         return {
             usuario: null,
             accessToken: null,
             refreshToken: null,
-        };
-        }
-
-        // Aunque el Access Token haya expirado,
-        // conservamos el Refresh Token para intentar renovarlo.
-        return {
-        usuario,
-        accessToken,
-        refreshToken,
-        };
-    } catch {
-        limpiarSesionStorage();
-
-        return {
-        usuario: null,
-        accessToken: null,
-        refreshToken: null,
         };
     }
 }
@@ -97,10 +99,14 @@ export function AuthProvider({ children }) {
 
     const [cargando, setCargando] = useState(false);
 
-    // Evita ejecutar varias renovaciones simultáneamente.
+    // Evita renovaciones simultáneas.
     const renovacionEnCurso = useRef(null);
 
-    const cerrarSesion = useCallback(() => {
+    // Evita cierres de sesión simultáneos.
+    const cierreEnCurso = useRef(false);
+
+    // Limpia los datos de sesión locales.
+    const limpiarSesion = useCallback(() => {
         setUsuario(null);
         setAccessToken(null);
         setRefreshToken(null);
@@ -108,97 +114,138 @@ export function AuthProvider({ children }) {
         limpiarSesionStorage();
     }, []);
 
-    // Renueva los dos tokens utilizando el Refresh Token.
+    // Revoca el refresh token en el backend y cierra la sesión local.
+    const cerrarSesion = useCallback(async () => {
+        if (cierreEnCurso.current) return;
+
+        cierreEnCurso.current = true;
+
+        const tokenActual = sessionStorage.getItem('refreshToken');
+
+        try {
+            if (tokenActual) {
+                await fetch(
+                    `${API_URL}/api/v1/autenticacion/logout`,
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            refreshToken: tokenActual,
+                        }),
+                    }
+                );
+            }
+        } catch {
+            console.error(
+                'No fue posible contactar al servidor para cerrar sesión.'
+            );
+        } finally {
+            limpiarSesion();
+            cierreEnCurso.current = false;
+        }
+    }, [limpiarSesion]);
+
+    // Renueva los dos tokens utilizando el refresh token.
     const renovarSesion = useCallback(async () => {
         if (renovacionEnCurso.current) {
-        return renovacionEnCurso.current;
+            return renovacionEnCurso.current;
         }
 
         const tokenActual = sessionStorage.getItem('refreshToken');
 
         if (!tokenActual) {
-        cerrarSesion();
-        return false;
+            limpiarSesion();
+            return false;
         }
 
         renovacionEnCurso.current = (async () => {
-        try {
-            const respuesta = await fetch(
-            `${API_URL}/api/v1/autenticacion/refresh`,
-            {
-                method: 'POST',
-                headers: {
-                'Content-Type': 'application/json',
-                },
-                // No se envía Authorization.
-                body: JSON.stringify({
-                refreshToken: tokenActual,
-                }),
+            try {
+                const respuesta = await fetch(
+                    `${API_URL}/api/v1/autenticacion/refresh`,
+                    {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            refreshToken: tokenActual,
+                        }),
+                    }
+                );
+
+                if (!respuesta.ok) {
+                    if (
+                        respuesta.status === 400 ||
+                        respuesta.status === 401
+                    ) {
+                        limpiarSesion();
+                    }
+
+                    return false;
+                }
+
+                const datos = await respuesta.json();
+
+                if (
+                    !datos.accessToken ||
+                    !datos.refreshToken ||
+                    !datos.usuario
+                ) {
+                    limpiarSesion();
+                    return false;
+                }
+
+                const expiracion = obtenerExpiracionToken(
+                    datos.accessToken
+                );
+
+                if (!expiracion || Date.now() >= expiracion) {
+                    limpiarSesion();
+                    return false;
+                }
+
+                // Guarda ambos tokens nuevos.
+                sessionStorage.setItem(
+                    'accessToken',
+                    datos.accessToken
+                );
+
+                sessionStorage.setItem(
+                    'refreshToken',
+                    datos.refreshToken
+                );
+
+                sessionStorage.setItem(
+                    'usuarioActual',
+                    JSON.stringify(datos.usuario)
+                );
+
+                setAccessToken(datos.accessToken);
+                setRefreshToken(datos.refreshToken);
+                setUsuario(datos.usuario);
+
+                return true;
+            } catch (error) {
+                console.error(
+                    'Error al renovar la sesión:',
+                    error
+                );
+
+                return false;
+            } finally {
+                renovacionEnCurso.current = null;
             }
-            );
-
-            if (!respuesta.ok) {
-            if (
-                respuesta.status === 400 ||
-                respuesta.status === 401
-            ) {
-                cerrarSesion();
-            }
-
-            return false;
-            }
-
-            const datos = await respuesta.json();
-
-            if (
-            !datos.accessToken ||
-            !datos.refreshToken ||
-            !datos.usuario
-            ) {
-            cerrarSesion();
-            return false;
-            }
-
-            const expiracion = obtenerExpiracionToken(
-            datos.accessToken
-            );
-
-            if (!expiracion || Date.now() >= expiracion) {
-            cerrarSesion();
-            return false;
-            }
-
-            // Guardamos ambos tokens nuevos.
-            sessionStorage.setItem(
-            'accessToken',
-            datos.accessToken
-            );
-
-            sessionStorage.setItem(
-            'refreshToken',
-            datos.refreshToken
-            );
-
-            sessionStorage.setItem(
-            'usuarioActual',
-            JSON.stringify(datos.usuario)
-            );
-
-            setAccessToken(datos.accessToken);
-            setRefreshToken(datos.refreshToken);
-            setUsuario(datos.usuario);
-
-            return true;
-        } catch (error) {
-            console.error('Error al renovar la sesión:', error);
-            return false;
-        } finally {
-            renovacionEnCurso.current = null;
-        }
         })();
 
         return renovacionEnCurso.current;
-    }, [cerrarSesion]);
+    }, [limpiarSesion]);
+
+    // Conecta la renovación con api.js.
+    useEffect(() => {
+        return configurarAutenticacion(renovarSesion);
+    }, [renovarSesion]);
 
     // Programa la renovación automática antes del vencimiento.
     useEffect(() => {
@@ -206,100 +253,106 @@ export function AuthProvider({ children }) {
 
         const expiracion = obtenerExpiracionToken(accessToken);
 
-        // Si no hay Access Token válido o está próximo a vencer,
-        // intentamos renovarlo inmediatamente.
         const tiempoRestante = expiracion
-        ? expiracion - Date.now() - 60000
-        : 0;
-
-        if (tiempoRestante <= 0) {
-        let cancelado = false;
-
-        renovarSesion().then((resultado) => {
-            if (!resultado && !cancelado &&
-                sessionStorage.getItem('refreshToken')) {
-            temporizador = setTimeout(() => {
-                renovarSesion();
-            }, 30000);
-            }
-        });
+            ? expiracion - Date.now() - 60000
+            : 0;
 
         let temporizador;
+        let cancelado = false;
 
-        return () => {
-            cancelado = true;
-            clearTimeout(temporizador);
-        };
+        if (tiempoRestante <= 0) {
+            renovarSesion().then((resultado) => {
+                if (
+                    !resultado &&
+                    !cancelado &&
+                    sessionStorage.getItem('refreshToken')
+                ) {
+                    temporizador = setTimeout(() => {
+                        renovarSesion();
+                    }, 30000);
+                }
+            });
+
+            return () => {
+                cancelado = true;
+                clearTimeout(temporizador);
+            };
         }
 
-        const temporizador = setTimeout(() => {
-        renovarSesion();
+        temporizador = setTimeout(() => {
+            renovarSesion();
         }, tiempoRestante);
 
         return () => clearTimeout(temporizador);
-    }, [accessToken, refreshToken, usuario, renovarSesion]);
+    }, [
+        accessToken,
+        refreshToken,
+        usuario,
+        renovarSesion,
+    ]);
 
     // Inicio de sesión.
     const iniciarSesion = async (email, password) => {
         setCargando(true);
 
         try {
-        const respuesta = await solicitarLogin(email, password);
+            const respuesta = await solicitarLogin(email, password);
 
-        const nuevoUsuario = respuesta.usuario;
-        const nuevoAccessToken = respuesta.accessToken;
-        const nuevoRefreshToken = respuesta.refreshToken;
+            const nuevoUsuario = respuesta.usuario;
+            const nuevoAccessToken = respuesta.accessToken;
+            const nuevoRefreshToken = respuesta.refreshToken;
 
-        if (
-            !nuevoUsuario ||
-            !nuevoAccessToken ||
-            !nuevoRefreshToken
-        ) {
-            throw new Error(
-            'La respuesta del servidor no contiene los datos esperados.'
+            if (
+                !nuevoUsuario ||
+                !nuevoAccessToken ||
+                !nuevoRefreshToken
+            ) {
+                throw new Error(
+                    'La respuesta del servidor no contiene los datos esperados.'
+                );
+            }
+
+            const expiracion = obtenerExpiracionToken(
+                nuevoAccessToken
             );
-        }
 
-        const expiracion = obtenerExpiracionToken(
-            nuevoAccessToken
-        );
+            if (!expiracion || Date.now() >= expiracion) {
+                throw new Error(
+                    'El servidor entregó un token inválido o vencido.'
+                );
+            }
 
-        if (!expiracion || Date.now() >= expiracion) {
-            throw new Error(
-            'El servidor entregó un token inválido o vencido.'
+            setUsuario(nuevoUsuario);
+            setAccessToken(nuevoAccessToken);
+            setRefreshToken(nuevoRefreshToken);
+
+            sessionStorage.setItem(
+                'usuarioActual',
+                JSON.stringify(nuevoUsuario)
             );
-        }
 
-        setUsuario(nuevoUsuario);
-        setAccessToken(nuevoAccessToken);
-        setRefreshToken(nuevoRefreshToken);
+            sessionStorage.setItem(
+                'accessToken',
+                nuevoAccessToken
+            );
 
-        sessionStorage.setItem(
-            'usuarioActual',
-            JSON.stringify(nuevoUsuario)
-        );
+            sessionStorage.setItem(
+                'refreshToken',
+                nuevoRefreshToken
+            );
 
-        sessionStorage.setItem(
-            'accessToken',
-            nuevoAccessToken
-        );
-
-        sessionStorage.setItem(
-            'refreshToken',
-            nuevoRefreshToken
-        );
-
-        return {
-            ok: true,
-            usuario: nuevoUsuario,
-        };
+            return {
+                ok: true,
+                usuario: nuevoUsuario,
+            };
         } catch (error) {
-        return {
-            ok: false,
-            mensaje: error.message || 'No fue posible iniciar sesión.',
-        };
+            return {
+                ok: false,
+                mensaje: error.message ||
+                    'No fue posible iniciar sesión.',
+            };
         } finally {
-        setCargando(false);
+            setCargando(false);
         }
     };
 
@@ -307,18 +360,18 @@ export function AuthProvider({ children }) {
 
     return (
         <AuthContext.Provider
-        value={{
-            usuario,
-            accessToken,
-            refreshToken,
-            autenticado,
-            cargando,
-            iniciarSesion,
-            cerrarSesion,
-            renovarSesion,
-        }}
+            value={{
+                usuario,
+                accessToken,
+                refreshToken,
+                autenticado,
+                cargando,
+                iniciarSesion,
+                cerrarSesion,
+                renovarSesion,
+            }}
         >
-        {children}
+            {children}
         </AuthContext.Provider>
     );
 }
@@ -328,9 +381,9 @@ export function useAuth() {
 
     if (!contexto) {
         throw new Error(
-        'useAuth debe utilizarse dentro de AuthProvider'
+            'useAuth debe utilizarse dentro de AuthProvider'
         );
     }
 
     return contexto;
-    }
+}
