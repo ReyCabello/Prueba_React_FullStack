@@ -112,7 +112,7 @@ export function Productos() {
   );
 
   return (
-    <div className="container my-4">
+    <div className="productos-page container my-4">
       <div className="d-flex justify-content-between align-items-center mb-4 p-3 bg-dark text-white rounded border border-secondary shadow-sm">
         <h2 className="text-warning m-0">
           Catálogo de Cartas
@@ -167,7 +167,7 @@ export function Productos() {
           );
 
           return (
-            <div className="col-12 col-sm-6 col-lg-3" key={producto.id}>
+            <div className="col-12 col-md-6 col-lg-3" key={producto.id}>
               <ProductCard
                 image={producto.image}
                 name={producto.name}

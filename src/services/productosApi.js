@@ -1,11 +1,22 @@
 import { products as productosLocales } from '../data/Products.js';
+import imagenEscila from '../assets/Escila.png';
+import imagenZeus from '../assets/El gran zeus.webp';
+import imagenRespaldo from '../assets/product-placeholder.svg';
 import { apiRequest } from './api.js';
 
-const IMAGEN_RESPALDO =
-  'https://via.placeholder.com/150x210?text=Sin+Imagen';
+const imagenesLocalesPorNombre = new Map([
+  ['escila', imagenEscila],
+  ['el gran zeus', imagenZeus],
+]);
 
 function normalizarNombre(nombre) {
   return nombre
+    .replace(/Ã¡/g, 'a')
+    .replace(/Ã©/g, 'e')
+    .replace(/Ã­/g, 'i')
+    .replace(/Ã³/g, 'o')
+    .replace(/Ãº/g, 'u')
+    .replace(/Ã±/g, 'n')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
@@ -15,13 +26,15 @@ function normalizarNombre(nombre) {
 
 function obtenerImagenSegura(nombre) {
   const nombreNormalizado = normalizarNombre(nombre);
+  const imagenLocal = imagenesLocalesPorNombre.get(nombreNormalizado);
+
+  if (imagenLocal) return imagenLocal;
+
   const coincidencias = productosLocales.filter(
     (producto) => normalizarNombre(producto.name) === nombreNormalizado,
   );
 
-  return coincidencias.length === 1
-    ? coincidencias[0].image
-    : IMAGEN_RESPALDO;
+  return coincidencias.length === 1 ? coincidencias[0].image : imagenRespaldo;
 }
 
 function validarProductoApi(producto, indice) {
