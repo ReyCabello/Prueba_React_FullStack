@@ -1,29 +1,19 @@
-import { IdentidadTienda } from '../molecules/IdentidadTienda'
-import { MenuNavegacion } from '../molecules/MenuNavegacion'
-import { IconButton } from '../atoms/IconoButton.jsx'
-import { useNavigate } from 'react-router-dom'
 
-export function Header({ isAdmin, onLogout }) {
-  const navegar = useNavigate()
+import { IdentidadTienda } from '../molecules/IdentidadTienda';
+import { MenuNavegacion } from '../molecules/MenuNavegacion';
+import { IconButton } from '../atoms/IconoButton.jsx';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 
-  let usuario = null
-  try {
-    usuario = JSON.parse(sessionStorage.getItem('usuarioActual') || 'null')
-  } catch {
-    usuario = null
-  }
+export function Header() {
+  const navegar = useNavigate();
 
-  const estaAutenticado = isAdmin || Boolean(usuario) || localStorage.getItem('is_admin') === 'true'
+  const { autenticado, cerrarSesion } = useAuth();
 
-  const cerrarSesion = (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    
-    if (onLogout) onLogout();
+  const handleCerrarSesion = (e) => {
+    if (e) e.preventDefault();
 
-    localStorage.removeItem('is_admin');
-    
-    sessionStorage.removeItem('usuarioActual');
-    sessionStorage.clear();
+    cerrarSesion();
     navegar('/login');
   };
 
@@ -38,7 +28,10 @@ export function Header({ isAdmin, onLogout }) {
         </div>
 
         <div className="d-flex flex-column flex-md-row justify-content-center align-items-center mt-3">
-          <MenuNavegacion estaAutenticado={estaAutenticado} onCerrarSesion={cerrarSesion} />
+          <MenuNavegacion
+            estaAutenticado={autenticado}
+            onCerrarSesion={handleCerrarSesion}
+          />
 
           <div className="d-flex align-items-center gap-3 mt-3 mt-md-0 ms-md-4">
             <IconButton
@@ -57,5 +50,5 @@ export function Header({ isAdmin, onLogout }) {
         </div>
       </div>
     </header>
-  )
+  );
 }
