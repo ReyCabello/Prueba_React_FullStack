@@ -1,5 +1,5 @@
 
-import { apiRequest } from './api';
+import { apiRequest } from './api.js';
 
 // Registrar una imagen asociada a un producto.
 export async function registrarImagen({ url, principal = true, idProducto }) {

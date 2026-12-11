@@ -1,50 +1,120 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import React from 'react';
+import {
+    render,
+    screen,
+    fireEvent,
+    cleanup
+} from '@testing-library/react';
+
+import { MemoryRouter } from 'react-router-dom';
 import { Carrito } from '../../pages/Carrito';
 
 describe('Pruebas unitarias de Carrito', () => {
+
+    const imagenPrueba =
+        'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+
     beforeEach(() => {
         localStorage.clear();
+        sessionStorage.clear();
     });
 
+    afterEach(() => {
+        cleanup();
+        localStorage.clear();
+        sessionStorage.clear();
+    });
+
+    function renderizarCarrito() {
+        return render(
+            <MemoryRouter>
+                <Carrito />
+            </MemoryRouter>
+        );
+    }
+
+    function guardarProducto(cantidad) {
+        localStorage.setItem(
+            'carrito',
+            JSON.stringify([
+                {
+                    id: 1,
+                    name: 'Carta Dragón',
+                    price: 1000,
+                    cantidad: cantidad,
+                    image: imagenPrueba,
+                    stock: 5
+                }
+            ])
+        );
+    }
+
     it('debe mostrar el título del carrito', () => {
-        render(<Carrito />);
-        expect(screen.getByText('Mi carrito de compras')).toBeTruthy();
+        renderizarCarrito();
+
+        expect(
+            screen.getByRole('heading', {
+                name: 'Mi carrito de compras'
+            })
+        ).toBeTruthy();
     });
 
     it('debe mostrar un mensaje si el carrito está vacío', () => {
-        render(<Carrito />);
-        expect(screen.getByText('Tu carrito está vacío.')).toBeTruthy();
+        renderizarCarrito();
+
+        expect(
+            screen.getByText('Tu carrito está vacío.')
+        ).toBeTruthy();
     });
 
     it('debe mostrar los productos guardados en el carrito', () => {
-        localStorage.setItem('carrito', JSON.stringify([
-            { id: 1, name: 'Carta Dragón', price: 1000, cantidad: 2, image: '' }
-        ]));
+        guardarProducto(2);
+        renderizarCarrito();
 
-        render(<Carrito />);
-        expect(screen.getByText('Carta Dragón')).toBeTruthy();
-        expect(screen.getByText('Productos: 2')).toBeTruthy();
+        expect(
+            screen.getByText('Carta Dragón')
+        ).toBeTruthy();
+
+        expect(
+            screen.getByText('Productos: 2')
+        ).toBeTruthy();
     });
 
     it('debe eliminar un producto del carrito', () => {
-        localStorage.setItem('carrito', JSON.stringify([
-            { id: 1, name: 'Carta Dragón', price: 1000, cantidad: 1, image: '' }
-        ]));
+        guardarProducto(1);
+        renderizarCarrito();
 
-        render(<Carrito />);
-        fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Eliminar'
+            })
+        );
 
-        expect(screen.getByText('Tu carrito está vacío.')).toBeTruthy();
+        expect(
+            screen.getByText('Tu carrito está vacío.')
+        ).toBeTruthy();
+
+        expect(
+            JSON.parse(localStorage.getItem('carrito'))
+        ).toEqual([]);
     });
 
     it('debe vaciar el carrito al presionar Vaciar carrito', () => {
-        localStorage.setItem('carrito', JSON.stringify([
-            { id: 1, name: 'Carta Dragón', price: 1000, cantidad: 1, image: '' }
-        ]));
+        guardarProducto(2);
+        renderizarCarrito();
 
-        render(<Carrito />);
-        fireEvent.click(screen.getByRole('button', { name: 'Vaciar carrito' }));
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Vaciar carrito'
+            })
+        );
 
-        expect(screen.getByText('Tu carrito está vacío.')).toBeTruthy();
+        expect(
+            screen.getByText('Tu carrito está vacío.')
+        ).toBeTruthy();
+
+        expect(
+            JSON.parse(localStorage.getItem('carrito'))
+        ).toEqual([]);
     });
 });

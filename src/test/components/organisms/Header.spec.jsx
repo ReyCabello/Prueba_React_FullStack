@@ -1,42 +1,66 @@
-import React from 'react'
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { Header } from '../../../components/organisms/Header'
+import React from 'react';
+import { render, screen, cleanup } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { AuthProvider } from '../../../context/AuthContext';
+import { Header } from '../../../components/organisms/Header';
 
 describe('Header Organism (Karma)', () => {
 
-  it('renderiza el logo o marca dentro del encabezado', () => {
-    render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>
-    )
+    beforeEach(() => {
+        sessionStorage.clear();
+    });
 
-    const logos = screen.getAllByRole('heading') || screen.getAllByText(/tienda/i)
-    expect(logos[0]).toBeTruthy()
-  })
+    afterEach(() => {
+        cleanup();
+        sessionStorage.clear();
+    });
 
-  it('renderiza el menú de navegación principal', () => {
-    render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>
-    )
+    function renderizarHeader() {
+        return render(
+            <MemoryRouter>
+                <AuthProvider>
+                    <Header />
+                </AuthProvider>
+            </MemoryRouter>
+        );
+    }
 
-    // getAllByText resuelve la falla de getMultipleElementsFoundError
-    const elementosInicio = screen.getAllByText(/inicio/i)
-    expect(elementosInicio[0]).toBeTruthy()
-  })
+    it('renderiza el logo y la marca dentro del encabezado', () => {
+        renderizarHeader();
 
-  it('renderiza la barra de búsqueda o acciones de usuario si corresponden', () => {
-    render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>
-    )
+        const logo = screen.getByRole('img', {
+            name: 'Logo de Mitos y Leyendas'
+        });
 
-    const elementosHeader = screen.getAllByRole('banner')[0] || screen.getAllByRole('link')[0]
-    expect(elementosHeader).toBeTruthy()
-  })
+        const titulo = screen.getByRole('heading', {
+            name: 'El Caldero de la Abundancia'
+        });
 
-})
+        expect(logo).toBeTruthy();
+        expect(titulo).toBeTruthy();
+    });
+
+    it('renderiza el menú de navegación principal', () => {
+        renderizarHeader();
+
+        const menu = screen.getByRole('navigation', {
+            name: 'Navegación principal'
+        });
+
+        expect(menu).toBeTruthy();
+
+        expect(screen.getByRole('link', {
+            name: 'Inicio'
+        })).toBeTruthy();
+    });
+
+    it('renderiza el botón del carrito de compras para el visitante', () => {
+        renderizarHeader();
+
+        const carrito = screen.getByRole('button', {
+            name: 'Carrito de compras'
+        });
+
+        expect(carrito).toBeTruthy();
+    });
+});
