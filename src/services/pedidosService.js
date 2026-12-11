@@ -16,3 +16,10 @@ export async function obtenerMetodosPago() {
 export async function obtenerMetodosEnvio() {
     return apiRequest('/api/v1/metodos-envio');
 }
+
+export async function actualizarEstadoPedido(idPedido, idEstado) {
+    return apiRequest(`/api/v1/pedidos/${idPedido}/estado`, {
+        method: 'PATCH',
+        body: JSON.stringify({ idEstado })
+    });
+}

@@ -1,9 +1,12 @@
 
 import { useState, useEffect } from 'react';
 import { ProductCard } from '../components/molecules/ProductCard';
+import { useAuth } from '../context/AuthContext';
 import { obtenerProductos } from '../services/productosApi.js';
 
 export function Productos() {
+  const { usuario } = useAuth();
+  const puedeComprar = !usuario || Number(usuario.idRol) === 2;
   const [listaProductos, setListaProductos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
@@ -174,7 +177,7 @@ export function Productos() {
                 description={producto.description}
                 price={producto.price}
                 stock={stockRestante}
-                onAdd={() => agregarAlCarrito(producto)}
+                onAdd={puedeComprar ? () => agregarAlCarrito(producto) : undefined}
               />
             </div>
           );

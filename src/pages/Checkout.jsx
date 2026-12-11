@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CartSummaryCard } from '../components/molecules/CartSummaryCard.jsx';
 import { SelectFormField } from '../components/molecules/SelectFormField.jsx';
+import { obtenerProductos } from '../services/productosApi.js';
+import { DireccionDespacho } from '../components/molecules/DireccionDespacho.jsx';
+import { apiRequest } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
   construirDatosPedido,
@@ -34,6 +37,7 @@ export function Checkout() {
   const [errorPedido, setErrorPedido] = useState('');
   const [mensajeExito, setMensajeExito] = useState('');
   const solicitudEnCurso = useRef(false);
+  const [direccionLista, setDireccionLista] = useState(false);
 
   useEffect(() => {
     let vigente = true;
@@ -86,7 +90,7 @@ export function Checkout() {
     setErrorPedido('');
     setMensajeExito('');
 
-    if (!autenticado) {
+    if (!autenticado || Number(usuario?.idRol) !== 2) {
       setErrorPedido('Inicia sesión para confirmar tu pedido.');
       return;
     }
@@ -99,25 +103,10 @@ export function Checkout() {
       return;
     }
 
-    const nombreEnvio = metodoEnvio.label
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLocaleLowerCase('es');
-    const esRetiro = nombreEnvio.includes('retiro');
-    const esDespacho =
-      nombreEnvio.includes('despacho') ||
-      nombreEnvio.includes('domicilio') ||
-      nombreEnvio.includes('envio');
-
+    const esRetiro = Number(metodoEnvio.value) === 2;
+    const esDespacho = Number(metodoEnvio.value) === 1;
     if (!esRetiro && !esDespacho) {
       setErrorPedido('No se reconoce el método de envío seleccionado.');
-      return;
-    }
-
-    const direccionEnvio = esRetiro ? null : usuario?.idDireccion;
-
-    if (esDespacho && (!Number.isInteger(Number(direccionEnvio)) || Number(direccionEnvio) <= 0)) {
-      setErrorPedido('Tu usuario no tiene una dirección registrada para el despacho.');
       return;
     }
 
@@ -125,19 +114,39 @@ export function Checkout() {
     setEnviandoPedido(true);
 
     try {
+      const productos = await obtenerProductos();
+      const actualizado = carrito.map(item => {
+        const producto = productos.find(p => Number(p.id) === Number(item.id));
+        if (!producto || producto.stock < Number(item.cantidad)) {
+          throw new Error(`Stock insuficiente de ${item.name}.`);
+        }
+        return { ...producto, cantidad: Number(item.cantidad) };
+      });
+      if (actualizado.some((item, i) => item.price !== Number(carrito[i].price))) {
+        setCarrito(actualizado);
+        localStorage.setItem('carrito', JSON.stringify(actualizado));
+        setErrorPedido('Los precios cambiaron. Revisa el nuevo total y confirma nuevamente.');
+        return;
+      }
+      let direccionEnvio = null;
+      if (esDespacho) {
+        const direcciones = await apiRequest('/api/v1/direcciones');
+        direccionEnvio = direcciones.find(d => d.activo !== false)?.idDireccion;
+        if (!direccionEnvio) throw new Error('Registra una dirección antes de solicitar despacho.');
+      }
       const datosPedido = construirDatosPedido({
         idMetodoPago: metodoPagoSeleccionado,
         idMetodoEnvio: metodoEnvioSeleccionado,
         idDireccionEnvio: direccionEnvio,
         requiereDireccion: esDespacho,
-        carrito,
+        carrito: actualizado,
       });
 
-      await crearPedido(datosPedido);
+      const pedido = await crearPedido(datosPedido);
       setCarrito([]);
       try {
         localStorage.removeItem('carrito');
-        setMensajeExito('Pedido creado correctamente.');
+        setMensajeExito(`Pedido #${pedido.idPedido} creado. Total: $${Number(pedido.total).toLocaleString('es-CL')}.`);
       } catch {
         setMensajeExito(
           'Pedido creado correctamente, pero no se pudo limpiar el carrito guardado en este navegador.',
@@ -219,17 +228,25 @@ export function Checkout() {
                     name="metodoEnvio"
                     options={metodosEnvio}
                     value={metodoEnvioSeleccionado}
-                    onChange={(event) => setMetodoEnvioSeleccionado(event.target.value)}
+                    onChange={(event) => {
+                      setDireccionLista(false);
+                      setMetodoEnvioSeleccionado(event.target.value);
+                    }}
                     disabled={cargandoMetodos || Boolean(errorMetodos) || metodosEnvio.length === 0}
                     required
                   />
                 </div>
 
+                {Number(metodoEnvioSeleccionado) === 1 && (
+                  <DireccionDespacho onDisponibilidad={setDireccionLista} bloqueado={enviandoPedido} />
+                )}
+
                 <button
                   type="button"
                   className="btn btn-warning me-2"
                   onClick={confirmarPedido}
-                  disabled={enviandoPedido || cargandoMetodos || Boolean(errorMetodos)}
+                  disabled={enviandoPedido || cargandoMetodos || Boolean(errorMetodos) ||
+                    (Number(metodoEnvioSeleccionado) === 1 && !direccionLista)}
                 >
                   {enviandoPedido ? 'Procesando pedido...' : 'Confirmar pedido'}
                 </button>

@@ -8,7 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 export function Header() {
   const navegar = useNavigate();
 
-  const { autenticado, cerrarSesion } = useAuth();
+  const { autenticado, cerrarSesion, usuario } = useAuth();
 
   const handleCerrarSesion = (e) => {
     if (e) e.preventDefault();
@@ -33,7 +33,7 @@ export function Header() {
             onCerrarSesion={handleCerrarSesion}
           />
 
-          <div className="d-flex align-items-center gap-3 mt-3 mt-md-0 ms-md-4">
+          {(!usuario || Number(usuario.idRol) === 2) && <div className="d-flex align-items-center gap-3 mt-3 mt-md-0 ms-md-4">
             <IconButton
               onClick={() => navegar('/carrito')}
               className="text-white fs-4"
@@ -46,7 +46,7 @@ export function Header() {
             >
               🛒
             </IconButton>
-          </div>
+          </div>}
         </div>
       </div>
     </header>

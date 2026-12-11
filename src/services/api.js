@@ -3,13 +3,13 @@ const API_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, '');
 const API_VERSION_PREFIX = '/api/v1';
 
 function construirUrl(path) {
-    const apiIncluyePrefijo = API_URL?.endsWith(API_VERSION_PREFIX);
-    const ruta = apiIncluyePrefijo &&
-        (path === API_VERSION_PREFIX || path.startsWith(`${API_VERSION_PREFIX}/`))
-        ? path.slice(API_VERSION_PREFIX.length)
-        : path;
-
-    return `${API_URL}${ruta}`;
+    const base = API_URL?.replace(/\/api\/v1$/, '');
+    if (!base) throw new Error('VITE_API_URL no está configurada.');
+    const ruta = path.startsWith('/') ? path : `/${path}`;
+    if (ruta === API_VERSION_PREFIX || ruta.startsWith(`${API_VERSION_PREFIX}/`)) {
+        return `${base}${ruta}`;
+    }
+    return `${base}${API_VERSION_PREFIX}${ruta}`;
 }
 
 // Funciones proporcionadas por AuthContext.
@@ -29,7 +29,8 @@ function esRutaAutenticacion(path) {
     return (
         path.includes('/autenticacion/login') ||
         path.includes('/autenticacion/refresh') ||
-        path.includes('/autenticacion/logout')
+        path.includes('/autenticacion/logout') ||
+        path.includes('/usuarios/registro')
     );
 }
 
@@ -50,7 +51,7 @@ async function ejecutarPeticion(path, options, reintento = false) {
         ...fetchOptions.headers,
     };
 
-    if (token) {
+    if (token && !esRutaAutenticacion(path)) {
         headers.Authorization = `Bearer ${token}`;
     } else {
         delete headers.Authorization;
@@ -100,9 +101,10 @@ export async function apiRequest(path, options = {}) {
     if (!response.ok) {
         const mensaje =
             typeof data === 'string'
-                ? data
-                : data.message ||
-                  data.mensaje ||
+                ? data || `Error HTTP ${response.status}`
+                : data?.message ||
+                  data?.mensaje ||
+                  data?.error ||
                   `Error HTTP ${response.status}`;
 
         const error = new Error(mensaje);

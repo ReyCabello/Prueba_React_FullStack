@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FormField } from '../molecules/FormField.jsx';
 import { SelectFormField } from '../molecules/SelectFormField.jsx';
 import { InventoryTableRow } from '../molecules/InventoryTableRow.jsx';
@@ -8,6 +8,7 @@ import Boton from '../atoms/Button.jsx';
 
 import {
     obtenerProductos,
+    obtenerProductoPorId,
     crearProducto,
     actualizarProducto,
     eliminarProducto
@@ -15,12 +16,14 @@ import {
 
 import {
     obtenerImagenesPorProducto,
-    registrarImagen
+    registrarImagen,
+    actualizarImagen
 } from '../../services/imagenesService';
 
 import { subirImagenImgBB } from '../../services/imgbbService';
 
-const API = '/api/v1';
+import { apiRequest } from '../../services/api';
+const permiteSubirArchivo = Boolean(import.meta.env.VITE_IMGBB_API_KEY);
 
 const obtenerLista = (respuesta) => {
     if (Array.isArray(respuesta)) return respuesta;
@@ -77,79 +80,19 @@ export function InventoryManager() {
         description: ''
     });
 
-    const cargarCatalogos = async () => {
-        const [expansionesData, tiposData, marcasData] =
-            await Promise.all([
-                fetch(`${import.meta.env.VITE_API_URL}${API}/expansiones`)
-                    .then(r => {
-                        if (!r.ok) throw new Error('No se pudieron cargar las expansiones');
-                        return r.json();
-                    }),
-                fetch(`${import.meta.env.VITE_API_URL}${API}/tipos`)
-                    .then(r => {
-                        if (!r.ok) throw new Error('No se pudieron cargar los tipos');
-                        return r.json();
-                    }),
-                fetch(`${import.meta.env.VITE_API_URL}${API}/marcas`)
-                    .then(r => {
-                        if (!r.ok) throw new Error('No se pudieron cargar las marcas');
-                        return r.json();
-                    })
-            ]);
-
-        setExpansiones(obtenerLista(expansionesData));
-        setTipos(obtenerLista(tiposData));
-        setMarcas(obtenerLista(marcasData));
-    };
-
-    const cargarProductos = async () => {
-        const respuesta = await obtenerProductos();
-        const productos = obtenerLista(respuesta);
-
-        const productosConImagenes = await Promise.all(
-            productos.map(async producto => {
-                try {
-                    const imagenes = await obtenerImagenesPorProducto(
-                        producto.idProducto
-                    );
-
-                    return productoParaVista(
-                        producto,
-                        obtenerLista(imagenes),
-                        tipos
-                    );
-                } catch {
-                    return productoParaVista(producto, [], tipos);
-                }
-            })
-        );
-
-        setCards(productosConImagenes);
-    };
+    const guardando = useRef(false);
+    const stockOriginal = useRef(null);
 
     const cargarInventario = async () => {
         setLoading(true);
         setError('');
-
         try {
-            await cargarCatalogos();
-
-            const [expansionesData, tiposData, marcasData, productosData] =
-                await Promise.all([
-                    fetch(`${import.meta.env.VITE_API_URL}${API}/expansiones`).then(r => {
-                        if (!r.ok) throw new Error('Error al cargar expansiones');
-                        return r.json();
-                    }),
-                    fetch(`${import.meta.env.VITE_API_URL}${API}/tipos`).then(r => {
-                        if (!r.ok) throw new Error('Error al cargar tipos');
-                        return r.json();
-                    }),
-                    fetch(`${import.meta.env.VITE_API_URL}${API}/marcas`).then(r => {
-                        if (!r.ok) throw new Error('Error al cargar marcas');
-                        return r.json();
-                    }),
-                    obtenerProductos()
-                ]);
+            const [expansionesData, tiposData, marcasData, productosData] = await Promise.all([
+                apiRequest('/api/v1/expansiones'),
+                apiRequest('/api/v1/tipos'),
+                apiRequest('/api/v1/marcas'),
+                obtenerProductos()
+            ]);
 
             const listaExpansiones = obtenerLista(expansionesData);
             const listaTipos = obtenerLista(tiposData);
@@ -249,9 +192,9 @@ export function InventoryManager() {
             name: '',
             price: '',
             stock: '',
-            idExpansion: '',
-            idTipo: '',
-            idMarca: '',
+            idExpansion: String(expansiones[0]?.idExpansion ?? ''),
+            idTipo: String(tipos[0]?.idTipo ?? ''),
+            idMarca: String(marcas[0]?.idMarca ?? ''),
             image: '',
             description: ''
         });
@@ -263,6 +206,7 @@ export function InventoryManager() {
 
     const handleAddCard = async (e) => {
         e.preventDefault();
+        if (guardando.current) return;
 
         if (
             !formData.name.trim() ||
@@ -275,21 +219,34 @@ export function InventoryManager() {
             return;
         }
 
-        if (Number(formData.price) <= 0 || Number(formData.stock || 0) < 0) {
+        if (Number(formData.price) <= 0 || (!Number.isInteger(Number(formData.stock || 0)) || Number(formData.stock || 0) < 0)) {
             alert('Revisa el precio y el stock ingresados.');
             return;
         }
 
+        guardando.current = true;
         setSaving(true);
         setError('');
 
+        let idGuardado = editingCardId;
+        let datosGuardados = false;
         try {
+            const vigente = editingCardId ? await obtenerProductoPorId(editingCardId) : null;
+            const stockEditado = Number(formData.stock || 0);
+            if (vigente && stockEditado !== stockOriginal.current && Number(vigente.stock) !== stockOriginal.current) {
+                stockOriginal.current = Number(vigente.stock);
+                setFormData(prev => ({ ...prev, stock: vigente.stock }));
+                throw new Error('El stock cambió. Revisa el valor actualizado antes de guardar.');
+            }
+            let urlImagen = formData.image.trim();
+            if (imageFile) urlImagen = await subirImagenImgBB(imageFile);
+            if (urlImagen && !/^https?:\/\//i.test(urlImagen)) throw new Error('Ingresa una URL HTTP o HTTPS válida.');
             const producto = {
                 nombre: formData.name.trim(),
                 precio: Number(formData.price),
-                stock: Number(formData.stock || 0),
+                stock: vigente && stockEditado === stockOriginal.current ? Number(vigente.stock) : stockEditado,
                 descripcion: formData.description,
-                activo: true,
+                activo: vigente?.activo ?? true,
                 idExpansion: Number(formData.idExpansion),
                 idTipo: Number(formData.idTipo),
                 idMarca: Number(formData.idMarca)
@@ -313,20 +270,19 @@ export function InventoryManager() {
                 throw new Error('El backend no devolvió el idProducto.');
             }
 
-            let urlImagen = '';
-
-            if (imageFile) {
-                urlImagen = await subirImagenImgBB(imageFile);
-            } else if (!editingCardId && formData.image.trim()) {
-                urlImagen = formData.image.trim();
-            }
-
+            idGuardado = Number(idProducto);
+            datosGuardados = true;
+            setEditingCardId(idGuardado);
+            stockOriginal.current = Number(producto.stock);
+            setFormData(prev => ({ ...prev, stock: producto.stock, image: urlImagen }));
+            setImageFile(null);
+            setImagePreview('');
             if (urlImagen) {
-                await registrarImagen({
-                    url: urlImagen,
-                    principal: true,
-                    idProducto: Number(idProducto)
-                });
+                const imagenes = obtenerLista(await obtenerImagenesPorProducto(idGuardado));
+                const principal = imagenes.find(img => img.principal) || imagenes[0];
+                const datos = { url: urlImagen, principal: true, idProducto: idGuardado };
+                if (!principal) await registrarImagen(datos);
+                else if (principal.url !== urlImagen || !principal.principal) await actualizarImagen(principal.idImagen, datos);
             }
 
             await cargarInventario();
@@ -339,10 +295,10 @@ export function InventoryManager() {
             );
         } catch (err) {
             setError(
-                err.message ||
-                'Ocurrió un error al guardar el producto.'
+                datosGuardados ? `Producto ${idGuardado} guardado. No se completó la imagen: ${err.message}. Puedes reintentar sin crear otro producto.` : (err.message || 'Ocurrió un error al guardar el producto.')
             );
         } finally {
+            guardando.current = false;
             setSaving(false);
         }
     };
@@ -356,8 +312,19 @@ export function InventoryManager() {
             await eliminarProducto(id);
             await cargarInventario();
         } catch (err) {
-            setError(err.message || 'No se pudo eliminar el producto.');
+            setError(err.status === 409 ? 'El producto tiene registros asociados. No se puede eliminar; utiliza la opción Desactivar.' : (err.message || 'No se pudo eliminar el producto.'));
         }
+    };
+
+    const cambiarActivo = async (card) => {
+        if (guardando.current) return;
+        guardando.current = true;
+        try {
+            const vigente = await obtenerProductoPorId(card.id);
+            await actualizarProducto(card.id, { ...vigente, activo: !vigente.activo });
+            await cargarInventario();
+        } catch (err) { setError(err.message); }
+        finally { guardando.current = false; }
     };
 
     const handleOpenCardModal = (card) => {
@@ -370,6 +337,8 @@ export function InventoryManager() {
     };
 
     const handleEditCard = (card) => {
+        if (guardando.current) return;
+        stockOriginal.current = Number(card.stock);
         setEditingCardId(card.id);
 
         setFormData({
@@ -423,6 +392,7 @@ export function InventoryManager() {
                 )}
 
                 <form onSubmit={handleAddCard}>
+                    <fieldset disabled={saving}>
                     <div className="row g-3">
                         <div className="col-12 col-md-9">
                             <div className="row g-3">
@@ -507,13 +477,14 @@ export function InventoryManager() {
 
                                     <input
                                         type="file"
+                                        disabled={!permiteSubirArchivo || saving}
                                         className="form-control"
                                         accept="image/jpeg,image/png,image/webp"
                                         onChange={handleImageChange}
                                     />
 
                                     <small className="text-secondary">
-                                        Formatos JPG, PNG o WEBP. Máximo 5 MB.
+                                        {permiteSubirArchivo ? "Formatos JPG, PNG o WEBP. Máximo 5 MB." : "Sin clave ImgBB: utiliza una URL pública de imagen."}
                                     </small>
                                 </div>
 
@@ -580,6 +551,7 @@ export function InventoryManager() {
                             variante="warning"
                         />
                     </div>
+                    </fieldset>
                 </form>
             </div>
 
@@ -614,6 +586,7 @@ export function InventoryManager() {
                                         key={card.id}
                                         item={card}
                                         onDelete={handleDeleteCard}
+                                        onToggleActive={cambiarActivo}
                                         onEdit={handleEditCard}
                                         onOpenModal={handleOpenCardModal}
                                     />
