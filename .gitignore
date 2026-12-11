@@ -24,3 +24,6 @@ dist-ssr
 *.sln
 *.sw?
 coverage/
+
+# Registros temporales de testing
+resultado-testing.txt

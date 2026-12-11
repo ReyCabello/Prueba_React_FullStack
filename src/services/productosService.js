@@ -1,5 +1,5 @@
 
-import { apiRequest } from './api';
+import { apiRequest } from './api.js';
 
 export async function obtenerProductos() {
     return apiRequest('/api/v1/productos');

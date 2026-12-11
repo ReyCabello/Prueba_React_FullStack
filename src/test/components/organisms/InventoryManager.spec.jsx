@@ -1,46 +1,262 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import {
+    render,
+    screen,
+    fireEvent,
+    waitFor,
+    cleanup
+} from '@testing-library/react';
+
 import { InventoryManager } from '../../../components/organisms/InventoryManager';
 
 describe('Pruebas del componente InventoryManager', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
 
-  it('1. renderiza el título del formulario y el recuento inicial de inventario', () => {
-    render(<InventoryManager />);
+    let productosSimulados;
 
-    const tituloForm = screen.getByText(/Agregar Nueva Carta/i);
-    expect(tituloForm).toBeTruthy();
+    function respuestaJson(datos, status = 200) {
+        return new Response(JSON.stringify(datos), {
+            status: status,
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+    }
 
-    const recuentoInventario = screen.getByText(/Inventario Actual \(2\)/i);
-    expect(recuentoInventario).toBeTruthy();
-  });
+    beforeEach(() => {
+        localStorage.clear();
+        sessionStorage.clear();
 
-  it('2. agrega una nueva carta al enviar el formulario con datos válidos', () => {
-    render(<InventoryManager />);
+        productosSimulados = [
+            {
+                idProducto: 1,
+                nombre: 'Carta Dragón',
+                precio: 10000,
+                stock: 5,
+                descripcion: 'Primera carta de prueba',
+                activo: true,
+                idExpansion: 1,
+                idTipo: 1,
+                idMarca: 1
+            },
+            {
+                idProducto: 2,
+                nombre: 'Carta Guerrero',
+                precio: 15000,
+                stock: 3,
+                descripcion: 'Segunda carta de prueba',
+                activo: true,
+                idExpansion: 1,
+                idTipo: 1,
+                idMarca: 1
+            }
+        ];
 
-    // Se utiliza expresión regular flexibilizada para coincidir con o sin tilde ("límite" / "limite")
-    const inputNombre = screen.getByPlaceholderText(/Ej: Fe sin l[íi]mite/i);
-    const inputPrecio = screen.getByPlaceholderText(/Ej: 15000/i);
-    const botonGuardar = screen.getByRole('button', { name: /Guardar en Inventario/i });
+        spyOn(window, 'alert');
 
-    fireEvent.change(inputNombre, { target: { name: 'name', value: 'Dragón Blanco' } });
-    fireEvent.change(inputPrecio, { target: { name: 'price', value: '25000' } });
+        spyOn(window, 'fetch').and.callFake(
+            async (url, opciones = {}) => {
 
-    fireEvent.click(botonGuardar);
+                const ruta = new URL(String(url)).pathname;
+                const metodo = opciones.method || 'GET';
 
-    const contadorActualizado = screen.getByText(/Inventario Actual \(3\)/i);
-    expect(contadorActualizado).toBeTruthy();
-  });
+                if (ruta === '/api/v1/expansiones' && metodo === 'GET') {
+                    return respuestaJson([
+                        {
+                            idExpansion: 1,
+                            nombre: 'El Reto'
+                        }
+                    ]);
+                }
 
-  it('3. renderiza los encabezados de la tabla de inventario correctamente', () => {
-    render(<InventoryManager />);
+                if (ruta === '/api/v1/tipos' && metodo === 'GET') {
+                    return respuestaJson([
+                        {
+                            idTipo: 1,
+                            nombre: 'Aliado'
+                        }
+                    ]);
+                }
 
-    expect(screen.getByRole('columnheader', { name: /Carta/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /Raridad/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /Precio/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /Stock/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /Acciones/i })).toBeTruthy();
-  });
+                if (ruta === '/api/v1/marcas' && metodo === 'GET') {
+                    return respuestaJson([
+                        {
+                            idMarca: 1,
+                            nombre: 'Primera Era'
+                        }
+                    ]);
+                }
+
+                if (ruta === '/api/v1/productos' && metodo === 'GET') {
+                    return respuestaJson(productosSimulados);
+                }
+
+                if (
+                    ruta.startsWith('/api/v1/imagenes/producto/') &&
+                    metodo === 'GET'
+                ) {
+                    return respuestaJson([]);
+                }
+
+                if (ruta === '/api/v1/productos' && metodo === 'POST') {
+
+                    const datos = JSON.parse(opciones.body);
+
+                    const nuevoProducto = {
+                        ...datos,
+                        idProducto: 3
+                    };
+
+                    productosSimulados.push(nuevoProducto);
+
+                    return respuestaJson(nuevoProducto, 201);
+                }
+
+                throw new Error(
+                    'Solicitud no simulada: ' + metodo + ' ' + ruta
+                );
+            }
+        );
+    });
+
+    afterEach(() => {
+        cleanup();
+        localStorage.clear();
+        sessionStorage.clear();
+    });
+
+    it('1. renderiza el título del formulario y el recuento inicial de inventario', async () => {
+
+        render(<InventoryManager />);
+
+        expect(
+            screen.getByRole('heading', {
+                name: 'Agregar Nuevo Producto'
+            })
+        ).toBeTruthy();
+
+        expect(
+            await screen.findByText('Inventario Actual (2)')
+        ).toBeTruthy();
+
+        expect(
+            screen.getByText('Carta Dragón')
+        ).toBeTruthy();
+
+        expect(
+            screen.getByText('Carta Guerrero')
+        ).toBeTruthy();
+    });
+
+    it('2. agrega un nuevo producto al enviar el formulario con datos válidos', async () => {
+
+        render(<InventoryManager />);
+
+        await screen.findByText('Inventario Actual (2)');
+
+        const inputNombre = screen.getByPlaceholderText(
+            'Ej: Fe sin límite'
+        );
+
+        const inputPrecio = screen.getByPlaceholderText(
+            'Ej: 15000'
+        );
+
+        fireEvent.change(inputNombre, {
+            target: {
+                value: 'Dragón Blanco'
+            }
+        });
+
+        fireEvent.change(inputPrecio, {
+            target: {
+                value: '25000'
+            }
+        });
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Guardar en Inventario'
+            })
+        );
+
+        await waitFor(() => {
+            expect(
+                screen.getByText('Inventario Actual (3)')
+            ).toBeTruthy();
+
+            expect(
+                screen.getByText('Dragón Blanco')
+            ).toBeTruthy();
+
+            expect(window.alert).toHaveBeenCalledWith(
+                'Producto creado correctamente.'
+            );
+        });
+
+        const solicitudPost = window.fetch.calls.allArgs().find(
+            ([url, opciones]) =>
+                String(url).endsWith('/api/v1/productos') &&
+                opciones?.method === 'POST'
+        );
+
+        expect(solicitudPost).toBeDefined();
+
+        const productoEnviado = JSON.parse(
+            solicitudPost[1].body
+        );
+
+        expect(productoEnviado).toEqual({
+            nombre: 'Dragón Blanco',
+            precio: 25000,
+            stock: 0,
+            descripcion: '',
+            activo: true,
+            idExpansion: 1,
+            idTipo: 1,
+            idMarca: 1
+        });
+    });
+
+    it('3. renderiza los encabezados de la tabla de inventario correctamente', async () => {
+
+        render(<InventoryManager />);
+
+        await screen.findByRole('table');
+
+        expect(
+            screen.getByRole('columnheader', {
+                name: 'Producto'
+            })
+        ).toBeTruthy();
+
+        expect(
+            screen.getByRole('columnheader', {
+                name: 'Nombre'
+            })
+        ).toBeTruthy();
+
+        expect(
+            screen.getByRole('columnheader', {
+                name: 'Tipo'
+            })
+        ).toBeTruthy();
+
+        expect(
+            screen.getByRole('columnheader', {
+                name: 'Precio'
+            })
+        ).toBeTruthy();
+
+        expect(
+            screen.getByRole('columnheader', {
+                name: 'Stock'
+            })
+        ).toBeTruthy();
+
+        expect(
+            screen.getByRole('columnheader', {
+                name: 'Acciones'
+            })
+        ).toBeTruthy();
+    });
 });

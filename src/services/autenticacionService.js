@@ -1,5 +1,5 @@
 
-import { apiRequest } from './api';
+import { apiRequest } from './api.js';
 
 export async function iniciarSesion(email, password) {
     const respuesta = await apiRequest('/api/v1/autenticacion/login', {
