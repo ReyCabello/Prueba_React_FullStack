@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import {
+    actualizarEstadoPedido,
     obtenerPedidos,
     obtenerPedidoPorId,
     obtenerMetodosPago,
@@ -25,6 +27,8 @@ const formatoFecha = (fecha) => {
 };
 
 export function Ordenes() {
+    const { usuario } = useAuth();
+    const [actualizando, setActualizando] = useState(false);
     const [ordenes, setOrdenes] = useState([]);
     const [metodosPago, setMetodosPago] = useState([]);
     const [metodosEnvio, setMetodosEnvio] = useState([]);
@@ -115,6 +119,22 @@ export function Ordenes() {
         }
     }
 
+    async function cambiarEstado(idEstado) {
+        if (actualizando) return;
+        setActualizando(true);
+        setError('');
+        try {
+            const pedido = await actualizarEstadoPedido(ordenSeleccionada.idPedido, idEstado);
+            setOrdenSeleccionada(pedido);
+            setOrdenes(prev => prev.map(o => o.idPedido === pedido.idPedido ? pedido : o));
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setActualizando(false);
+        }
+    }
+    const transiciones = { 1: [2, 6], 2: [3, 6], 3: [4, 6], 4: [5] };
+    const nombres = { 2: 'Confirmar', 3: 'Preparar', 4: 'Enviar', 5: 'Entregar', 6: 'Cancelar' };
     return (
         <div className="container my-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 p-3 bg-dark text-white rounded border border-secondary shadow-sm">
@@ -161,6 +181,17 @@ export function Ordenes() {
                 </span>
                 </div>
 
+                {Number(usuario?.idRol) === 1 && (
+                    <div className="mb-3 d-flex gap-2 flex-wrap">
+                        {(transiciones[ordenSeleccionada.idEstado] || []).map(id => (
+                            <button key={id} type="button" disabled={actualizando}
+                                className="btn btn-outline-warning"
+                                onClick={() => { if (id !== 6 || window.confirm('¿Cancelar pedido?')) cambiarEstado(id); }}>
+                                {nombres[id]}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="row mb-4">
                 <div className="col-md-6 mb-3">
                     <strong>Cliente:</strong>

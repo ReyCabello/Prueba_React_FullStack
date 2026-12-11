@@ -14,9 +14,9 @@ export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
     <nav aria-label="Navegación principal">
       <div className="d-flex flex-wrap justify-content-center align-items-center">
 
-        <div className="mx-3">
+        {!esVendedor && <div className="mx-3">
           <Enlace texto="Inicio" destino="/" className="text-white text-decoration-none" />
-        </div>
+        </div>}
 
         <div className="mx-3">
           <Enlace texto="Productos" destino="/productos" className="text-white text-decoration-none" />
@@ -48,10 +48,16 @@ export function MenuNavegacion({ estaAutenticado, onCerrarSesion }) {
           </div>
         )}
 
-        {(esAdmin || esVendedor) && (
+        {esAdmin && (
+          <div className="mx-3">
+            <Enlace texto="Usuarios" destino="/usuarios" className="text-warning fw-bold text-decoration-none" />
+          </div>
+        )}
+
+        {(esAdmin || esVendedor || rolUsuario === 2) && (
           <div className="mx-3">
             <Enlace
-              texto="Órdenes"
+              texto={rolUsuario === 2 ? "Mis pedidos" : "Órdenes"}
               destino="/ordenes"
               className="text-warning fw-bold text-decoration-none"
             />

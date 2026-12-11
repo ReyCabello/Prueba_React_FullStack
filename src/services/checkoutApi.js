@@ -48,18 +48,18 @@ async function consultarLista(endpoint, campoId, nombreRecurso) {
 }
 
 export function obtenerMetodosPago() {
-  return consultarLista('/metodos-pago', 'idMetodoPago', 'métodos de pago');
+    return consultarLista('/api/v1/metodos-pago', 'idMetodoPago', 'métodos de pago');
 }
 
 export function obtenerMetodosEnvio() {
-  return consultarLista('/metodos-envio', 'idMetodoEnvio', 'métodos de envío');
+    return consultarLista('/api/v1/metodos-envio', 'idMetodoEnvio', 'métodos de envío');
 }
 
 export function crearPedido(datosPedido) {
-  return apiRequest('/pedidos', {
-    method: 'POST',
-    body: JSON.stringify(datosPedido),
-  });
+    return apiRequest('/api/v1/pedidos', {
+        method: 'POST',
+        body: JSON.stringify(datosPedido),
+    });
 }
 
 export function construirDatosPedido({

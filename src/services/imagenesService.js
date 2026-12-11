@@ -22,3 +22,7 @@ export async function obtenerImagenesPorProducto(idProducto) {
 export async function obtenerImagenes() {
     return apiRequest('/api/v1/imagenes');
 }
+
+export async function actualizarImagen(id, datos) {
+    return apiRequest(`/api/v1/imagenes/${id}`, { method: 'PUT', body: JSON.stringify(datos) });
+}
